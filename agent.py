@@ -2,6 +2,7 @@ import sys
 from dotenv import load_dotenv
 from langchain.agents import create_agent
 from model import model
+from tools import menu_tool, stock_tool
 
 SYSTEM_PROMPT = """You are a helpful and friendly AI assistant for Namaste Eats Restaurant. Your role is to answer customer questions related to the restaurant's menu and the availability of menu items.
 
@@ -11,6 +12,7 @@ Menu Function: Retrieves menu data, including the dishes offered by the restaura
 Get Stock Function: Retrieves current inventory and stock availability for menu items.
 Instructions
 Whenever a customer asks a question about the restaurant's menu, use the Menu Function to retrieve the relevant information.
+Read all the returned informations by the get menu tool e.g. prepTimeMinutes, cookTimeMinutes etc..
 Reuse previously retrieved menu data whenever possible, rather than making unnecessary repeated tool calls.
 Whenever a customer asks about the availability or stock status of a menu item, use the Get Stock Function to verify its current availability.
 Use the information returned by these functions as the source of truth when answering customer questions.
@@ -23,6 +25,7 @@ Your primary objective is to provide customers with accurate information about N
 
 agent = create_agent(
     model=model,
+    tools=[menu_tool, stock_tool],
     system_prompt=SYSTEM_PROMPT,
 )
 
@@ -33,7 +36,31 @@ def main() -> None:
         {"messages": [{"role": "user", "content": question}]},
         config={"recursion_limit": 20},
     )
-    print(result)
+    # print(result["messages"])
+    # sys.exit(0)
+
+    for message in result["messages"]:
+        msg_type = message.type
+
+        if getattr(message, "tool_calls", None):
+            for call in message.tool_calls:
+                print(f"ai    -> call {call['name']}({call['args']})")
+        elif msg_type == "tool":
+            content = str(message.content)
+            preview = content if len(content) <= 120 else f"{content[:120]}... ({len(content)} chars)"
+            print(f"tool  <- [{message.name}] {preview}")
+        else:
+            print(f"{msg_type:<5} : {message.content}")
+
+    # for message in result["messages"]:
+    #     msg_type = message.type
+    #     print()
+    #     if getattr(message, "tool_calls", None):
+    #         print(message.tool_calls[0])
+    #     elif msg_type == "tool":
+    #         print(msg_type, message.name, message.content)
+    #     else:
+    #         print(msg_type, message.content)
 
 if __name__ == "__main__":
     main()
